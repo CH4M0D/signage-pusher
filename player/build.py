@@ -36,7 +36,8 @@ def die(msg: str) -> None:
 
 
 def run(cmd: list, **kw) -> None:
-    printable = " ".join(str(c) for c in cmd)
+    printable = " ".join("pass:***" if str(c).startswith("pass:") else str(c) for c in cmd)
+    printable = re.sub(r"(-(?:store|key)pass) \S+", r"\1 ***", printable)
     print(f"$ {printable[:200]}")
     res = subprocess.run([str(c) for c in cmd], **kw)
     if res.returncode != 0:

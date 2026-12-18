@@ -19,7 +19,7 @@ class ScreenDialog(QDialog):
         self.setMinimumWidth(420)
         self._existing = {a.lower() for a in existing_addresses}
         self.name = QLineEdit(screen.name if screen else "")
-        self.name.setPlaceholderText("e.g. Dubai Mall entrance")
+        self.name.setPlaceholderText("e.g. Downtown store entrance")
         self.address = QLineEdit(screen.address if screen else "")
         self.address.setPlaceholderText("192.168.1.20  or  192.168.1.20:5555  or a USB serial")
         self.live_rotation = QComboBox()

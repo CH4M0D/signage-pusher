@@ -46,7 +46,16 @@ def main() -> None:
 
     shutil.rmtree(ROOT / "dist", ignore_errors=True)
     shutil.rmtree(ROOT / "build_pyinstaller", ignore_errors=True)
+    (ROOT / "build_pyinstaller").mkdir()
+    ico = ROOT / "build_pyinstaller" / "SignagePusher.ico"
+    art = ROOT / "build_pyinstaller"
+    run([PY, "-c", "import sys; from PySide6.QtGui import QGuiApplication; app = QGuiApplication([]); "
+         "from signage_pusher.ui.icons import save_app_ico, save_wizard_images; "
+         "sys.exit(0 if save_app_ico(sys.argv[1]) and save_wizard_images(sys.argv[2], sys.argv[3]) else 1)",
+         str(ico), str(art / "wizard-small.bmp"), str(art / "wizard-large.bmp")],
+        cwd=ROOT, env=dict(os.environ, QT_QPA_PLATFORM="offscreen"))
     run([PY, "-m", "PyInstaller", "--noconfirm", "--clean", "--windowed", "--name", "SignagePusher",
+         "--icon", ico,
          "--workpath", ROOT / "build_pyinstaller", "--specpath", ROOT / "build_pyinstaller",
          "--distpath", ROOT / "dist",
          "--exclude-module", "PySide6.QtWebEngineCore", "--exclude-module", "PySide6.QtWebEngineWidgets",
@@ -78,6 +87,36 @@ def main() -> None:
     shutil.copy2(ROOT / "README.md", DIST / "README.md")
     size = sum(f.stat().st_size for f in DIST.rglob("*") if f.is_file())
     print(f"\nBuilt {DIST} ({size / 1024 / 1024:.0f} MB). Copy the whole folder; run SignagePusher.exe.")
+
+    if "--no-installer" not in sys.argv:
+        build_installer()
+
+
+def find_iscc() -> Path | None:
+    for c in (r"%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe", r"%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe",
+              r"%ProgramFiles%\Inno Setup 6\ISCC.exe"):
+        p = Path(os.path.expandvars(c))
+        if p.is_file():
+            return p
+    w = shutil.which("ISCC")
+    return Path(w) if w else None
+
+
+def build_installer() -> None:
+    iscc = find_iscc()
+    if not iscc:
+        print("Inno Setup not found: no installer built (winget install JRSoftware.InnoSetup).")
+        return
+    missing = [n for n in ("platform-tools/adb.exe", "scrcpy/scrcpy.exe", "SignagePlayer.apk")
+               if not (DIST / n).is_file()]
+    if missing:
+        sys.exit("Installer not built: the app folder lacks " + ", ".join(missing)
+                 + ". Install them (winget install Google.PlatformTools, winget install Genymobile.scrcpy) and build again.")
+    sys.path.insert(0, str(ROOT))
+    from signage_pusher import __version__
+    run([iscc, "/Q", f"/DAppVersion={__version__}", ROOT / "installer" / "SignagePusher.iss"], cwd=ROOT)
+    out = ROOT / "dist" / f"SignagePusher-Setup-{__version__}.exe"
+    print(f"Built installer {out} ({out.stat().st_size / 1024 / 1024:.0f} MB)")
 
 
 if __name__ == "__main__":

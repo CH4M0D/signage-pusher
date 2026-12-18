@@ -22,7 +22,7 @@
 
 - [Why](#why)
 - [Features](#features)
-- [Screenshot](#screenshot)
+- [Screenshots](#screenshots)
 - [How it works](#how-it-works)
 - [Requirements](#requirements)
 - [Installation](#installation)
@@ -63,11 +63,22 @@ No server and no account are needed. The PC only has to reach each screen over t
 - **Full log** of every ADB command per screen, plus daily log files.
 - **Leaves no connections open.** On exit, the app disconnects every screen and stops the ADB server.
 
-## Screenshot
+## Screenshots
 
 <p align="center">
-  <img src="docs/screenshot.png" alt="Signage Pusher main window" width="100%">
+  <img src="docs/screenshots/main.png" alt="Main window: screens, content, progress and a screenshot of the screen" width="100%">
 </p>
+<p align="center"><i>Main window: every screen at a glance, its playlist and player settings, push progress, and a screenshot of what it is showing.</i></p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/first-run.png" alt="First run"><br><sub><b>First run.</b> Add your first screen by its IP address.</sub></td>
+    <td width="50%"><img src="docs/screenshots/settings.png" alt="Settings"><br><sub><b>Settings.</b> Tool paths, parallel updates and live view quality.</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><img src="docs/screenshots/add-screen.png" alt="Add screen" width="420"><br><sub><b>Add screen.</b> A name and an address is all it needs.</sub></td>
+  </tr>
+</table>
 
 *Demo data: screen names and addresses are examples.*
 
@@ -108,30 +119,32 @@ Results are shown per screen:
 
 ## Installation
 
-### Option A: build the Windows app (recommended)
+### Option A: Windows installer (recommended)
 
-```bat
-git clone https://github.com/CH4M0D/signage-pusher.git
-cd signage-pusher
-build.bat
-```
+Run **`SignagePusher-Setup-<version>.exe`**. It installs everything the app needs:
 
-`build.bat` does the following:
-1. creates a virtual environment and installs the dependencies;
-2. runs the tests;
-3. builds the Signage Player APK, if a JDK and the Android SDK are found;
-4. packages the app into `dist\SignagePusher\`.
+| Included | Used for |
+|---|---|
+| Signage Pusher (with Python and Qt built in) | the app itself; no Python needed on the PC |
+| Microsoft C++ runtime files | running the app |
+| **adb** (Android platform-tools) | talking to the screens |
+| **scrcpy** | live view and remote control |
+| **SignagePlayer.apk** | installing the player on screens |
+| **FFmpeg** (optional checkbox, downloaded with winget) | checking video formats when you add files |
 
-It also bundles adb and scrcpy when they are installed. The easiest way to get them:
+The installer:
+- installs for your user account without admin rights by default; you can choose "all users" instead;
+- adds a Start menu shortcut, and a desktop shortcut if you tick it;
+- installs over an older version, keeping your screen list and settings;
+- is removed through **Settings → Apps** in Windows, which asks whether to also delete your screen list and settings.
 
-```bat
-winget install Google.PlatformTools
-winget install Genymobile.scrcpy
-```
+To build the installer yourself, see [Building from source](#building-from-source).
 
-Then run `dist\SignagePusher\SignagePusher.exe`. Keep the whole folder together: it contains adb, scrcpy and `SignagePlayer.apk`. You can copy the folder to any Windows PC; Python is not needed there.
+### Option B: portable folder
 
-### Option B: run from source
+Build with `build.bat` (below) and copy `dist\SignagePusher\` to any Windows PC. Keep the whole folder together and run `SignagePusher.exe`. It contains adb, scrcpy and `SignagePlayer.apk`.
+
+### Option C: run from source
 
 ```bat
 git clone https://github.com/CH4M0D/signage-pusher.git
@@ -226,10 +239,38 @@ See [`player/README.md`](player/README.md) for more.
 
 ## Building from source
 
+One command builds everything: the tests, the player APK, the portable app folder and the installer.
+
+```bat
+git clone https://github.com/CH4M0D/signage-pusher.git
+cd signage-pusher
+build.bat
+```
+
+Output:
+
+| File | What |
+|---|---|
+| `dist\SignagePusher-Setup-<version>.exe` | the installer |
+| `dist\SignagePusher\` | the portable app folder |
+| `player\build\SignagePlayer.apk` | the Android player |
+
+What the build needs:
+
+| Tool | Install with |
+|---|---|
+| Python 3.11+ | [python.org](https://www.python.org/downloads/) |
+| adb and scrcpy (bundled into the app) | `winget install Google.PlatformTools` and `winget install Genymobile.scrcpy` |
+| Inno Setup 6 (for the installer) | `winget install JRSoftware.InnoSetup` |
+| JDK 17+ and the Android SDK (for the player APK) | [Android Studio](https://developer.android.com/studio), or the command-line tools |
+
+`build.bat --no-installer` skips the installer step. Without Inno Setup, the build still produces the portable folder.
+
+Other useful commands:
+
 ```bat
 .venv\Scripts\python -m pytest signage_pusher/tests   :: PC app tests (fake ADB, no device needed)
-python player\build.py                                :: player APK -> player\build\SignagePlayer.apk
-build.bat                                             :: tests + APK + dist\SignagePusher\
+.venv\Scripts\python player\build.py                  :: player APK only
 ```
 
 The first player build creates a signing key in `player/signing/`. It is **not** committed. **Back it up:** updating an installed player requires the same key.
@@ -251,8 +292,9 @@ player/                  Android player (Java, no Gradle)
   src/                   app source
   test/                  core logic tests
   build.py               aapt2 / javac / d8 / apksigner build
-build.py, build.bat      package everything into dist\SignagePusher\
-docs/                    banner and screenshot
+installer/               Inno Setup script for the Windows installer
+build.py, build.bat      build the player, the app folder and the installer
+docs/                    banner and screenshots
 ```
 
 ## Troubleshooting

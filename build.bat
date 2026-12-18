@@ -7,7 +7,7 @@ if not exist .venv\Scripts\python.exe (
 )
 .venv\Scripts\python build.py %* || goto :error
 echo.
-echo Done: dist\SignagePusher\SignagePusher.exe
+echo Done: dist\SignagePusher\SignagePusher.exe and the installer in dist\
 exit /b 0
 :error
 echo Build failed.

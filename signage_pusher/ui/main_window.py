@@ -9,11 +9,12 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from PySide6.QtCore import QSize, Qt, QThreadPool, QTimer, Slot
-from PySide6.QtGui import QAction, QBrush, QColor, QPixmap
+from PySide6.QtGui import QAction, QBrush, QColor, QPalette, QPixmap
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout,
                                QHeaderView, QLabel, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
-                               QPlainTextEdit, QProgressBar, QPushButton, QSpinBox, QSplitter, QTableWidget,
-                               QTableWidgetItem, QToolBar, QVBoxLayout, QWidget)
+                               QPlainTextEdit, QProgressBar, QPushButton, QSizePolicy, QSpinBox, QSplitter,
+                               QStackedWidget, QStyledItemDelegate, QTableWidget, QTableWidgetItem, QToolBar,
+                               QVBoxLayout, QWidget)
 
 from .. import __version__
 from .. import discovery
@@ -21,7 +22,8 @@ from ..adb_client import AdbClient, AdbError, find_adb, find_ffprobe, find_scrcp
 from ..device_setup import find_player_apk
 from ..models import Screen, Store
 from ..pipeline import Outcome, PipelineResult
-from . import workers
+from . import icons, workers
+from .icons import icon
 from .screen_dialog import ScreenDialog
 from .screenshot_viewer import BLACK_NOTE, ScreenshotViewer
 from .settings_dialog import SettingsDialog
@@ -29,12 +31,36 @@ from .settings_dialog import SettingsDialog
 MEDIA_FILTER = ("Videos and images (*.mp4 *.m4v *.mkv *.mov *.avi *.ts *.webm *.3gp *.mpg *.mpeg *.wmv *.flv "
                 "*.jpg *.jpeg *.png *.webp *.bmp *.gif);;All files (*)")
 COL_CHECK, COL_NAME, COL_ADDR, COL_STATUS, COL_PLAYING, COL_FREE, COL_LAST, COL_PROGRESS = range(8)
-GREEN, GREY, RED, AMBER = QColor("#1b7f3b"), QColor("#777777"), QColor("#b3261e"), QColor("#a15c00")
+GREEN, GREY, RED, AMBER = QColor("#15803d"), QColor("#6b7280"), QColor("#dc2626"), QColor("#b45309")
+VIDEO_EXT = {".mp4", ".m4v", ".mkv", ".mov", ".avi", ".ts", ".webm", ".3gp", ".mpg", ".mpeg", ".wmv", ".flv"}
+
+
+def icon_button(text: str, name: str, slot=None, tip: str = "", obj: str = "", color: str = icons.INK) -> QPushButton:
+    b = QPushButton(icon(name, color), text)
+    b.setIconSize(QSize(16, 16))
+    if obj:
+        b.setObjectName(obj)
+    if tip:
+        b.setToolTip(tip)
+    if slot:
+        b.clicked.connect(slot)
+    b.setCursor(Qt.PointingHandCursor)
+    return b
 _NUM_PREFIX = re.compile(r"^\d{2}_")
 
 
 def human_mb(n: int) -> str:
     return f"{n / (1024 * 1024):.1f} MB"
+
+
+class KeepColorDelegate(QStyledItemDelegate):
+    """Selected rows keep each cell's own text colour (status green/red) instead of turning white."""
+
+    def initStyleOption(self, option, index):  # noqa: N802 (Qt name)
+        super().initStyleOption(option, index)
+        fg = index.data(Qt.ForegroundRole)
+        color = fg.color() if isinstance(fg, QBrush) else QColor("#1f2937")
+        option.palette.setColor(QPalette.HighlightedText, color)
 
 
 class ClickableLabel(QLabel):
@@ -72,12 +98,15 @@ class MainWindow(QMainWindow):
         self._ip_results: list[tuple[str, discovery.FindResult]] = []
 
         self.setWindowTitle(f"Signage Pusher {__version__}")
+        self.setWindowIcon(icons.app_icon())
         self.resize(1400, 860)
         self._build_toolbar()
         self._build_body()
         self.refresh_table()
         if self.store.screens:
             self.table.selectRow(0)
+        else:
+            self._load_panel()
         QTimer.singleShot(300, self.refresh_all)
 
     # ================================================================== building
@@ -85,32 +114,42 @@ class MainWindow(QMainWindow):
     def _build_toolbar(self) -> None:
         tb = QToolBar("Main")
         tb.setMovable(False)
-        tb.setIconSize(QSize(16, 16))
+        tb.setIconSize(QSize(18, 18))
+        tb.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         self.addToolBar(tb)
 
-        def act(text, slot, tip=""):
-            a = QAction(text, self)
+        def act(text, slot, tip="", ico="", color=icons.INK):
+            a = QAction(icon(ico, color), text, self) if ico else QAction(text, self)
             a.triggered.connect(slot)
             a.setToolTip(tip or text)
             tb.addAction(a)
+            tb.widgetForAction(a).setCursor(Qt.PointingHandCursor)
             return a
 
-        act("Add screen", self.add_screen)
-        act("Edit", self.edit_screen)
-        act("Remove", self.remove_screen)
+        act("Add screen", self.add_screen, "Add a screen by its IP address", "screen-add", icons.ACCENT)
+        act("Edit", self.edit_screen, "Change the selected screen's name or address", "edit")
+        act("Remove", self.remove_screen, "Remove the selected screen from the list (nothing on it changes)",
+            "trash")
         tb.addSeparator()
-        act("Refresh status", self.refresh_all, "Check every screen: online, free space, what it's playing")
+        act("Refresh status", self.refresh_all, "Check every screen: online, free space, what it's playing",
+            "refresh")
         self.refresh_ips_action = act(
             "Refresh IPs", self.refresh_ips,
             "Check each screen is still at its IP address. If one moved to a new IP on its network, "
-            "find it there and update the address.")
-        act("Select all", lambda: self._set_all_checked(True))
-        act("Select none", lambda: self._set_all_checked(False))
+            "find it there and update the address.", "radar")
         tb.addSeparator()
+        act("Select all", lambda: self._set_all_checked(True), "Tick every screen", "check-all")
+        act("Select none", lambda: self._set_all_checked(False), "Untick every screen", "check-none")
         self.push_checked_action = act("Push to ticked screens", self.push_checked,
-                                       "Each ticked screen gets its own content list")
-        tb.addSeparator()
-        act("Settings", self.open_settings)
+                                       "Each ticked screen gets its own content list", "send", icons.WHITE)
+        tb.widgetForAction(self.push_checked_action).setObjectName("accentTool")
+        spacer = QWidget()
+        spacer.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
+        tb.addWidget(spacer)
+        self.summary = QLabel("")
+        self.summary.setObjectName("summary")
+        tb.addWidget(self.summary)
+        act("Settings", self.open_settings, "Tool paths, parallel updates, live view quality", "settings")
 
     def _build_body(self) -> None:
         self.table = QTableWidget(0, 8)
@@ -120,6 +159,12 @@ class MainWindow(QMainWindow):
         self.table.setSelectionMode(QAbstractItemView.SingleSelection)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.verticalHeader().setVisible(False)
+        self.table.verticalHeader().setDefaultSectionSize(38)
+        self.table.setAlternatingRowColors(True)
+        self.table.setShowGrid(False)
+        self.table.setFocusPolicy(Qt.NoFocus)
+        self.table.setWordWrap(False)
+        self.table.setItemDelegate(KeepColorDelegate(self.table))
         h = self.table.horizontalHeader()
         h.setSectionResizeMode(QHeaderView.Interactive)
         h.setSectionResizeMode(COL_CHECK, QHeaderView.ResizeToContents)
@@ -133,14 +178,43 @@ class MainWindow(QMainWindow):
         self.table.doubleClicked.connect(lambda _: self.edit_screen())
 
         self.log_view = QPlainTextEdit()
+        self.log_view.setObjectName("log")
         self.log_view.setReadOnly(True)
         self.log_view.setMaximumBlockCount(5000)
         self.log_view.setPlaceholderText("Every adb command for the selected screen and its result appears here.")
         log_box = QGroupBox("Log (selected screen)")
         QVBoxLayout(log_box).addWidget(self.log_view)
 
+        # shown instead of the table while there are no screens
+        empty = QWidget()
+        empty.setObjectName("emptyState")
+        el = QVBoxLayout(empty)
+        el.addStretch(1)
+        art = QLabel()
+        art.setPixmap(icons.app_icon().pixmap(72, 72))
+        art.setAlignment(Qt.AlignCenter)
+        el.addWidget(art)
+        t = QLabel("No screens yet")
+        t.setObjectName("emptyTitle")
+        t.setAlignment(Qt.AlignCenter)
+        el.addWidget(t)
+        d = QLabel("Add your first screen with its IP address, e.g. 192.168.1.20.\n"
+                   "Then set it up once, add videos or images, and push.")
+        d.setObjectName("emptyText")
+        d.setAlignment(Qt.AlignCenter)
+        el.addWidget(d)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        row.addWidget(icon_button("Add screen", "screen-add", self.add_screen, obj="primary", color=icons.WHITE))
+        row.addStretch(1)
+        el.addLayout(row)
+        el.addStretch(2)
+        self.table_stack = QStackedWidget()
+        self.table_stack.addWidget(self.table)
+        self.table_stack.addWidget(empty)
+
         left = QSplitter(Qt.Vertical)
-        left.addWidget(self.table)
+        left.addWidget(self.table_stack)
         left.addWidget(log_box)
         left.setSizes([520, 280])
 
@@ -153,9 +227,13 @@ class MainWindow(QMainWindow):
     def _build_panel(self) -> QWidget:
         panel = QWidget()
         lay = QVBoxLayout(panel)
+        lay.setContentsMargins(6, 8, 8, 8)
         self.panel_title = QLabel("Select a screen")
-        self.panel_title.setStyleSheet("font-size: 15px; font-weight: 600")
+        self.panel_title.setObjectName("panelTitle")
         lay.addWidget(self.panel_title)
+        self.panel_sub = QLabel("")
+        self.panel_sub.setObjectName("panelSub")
+        lay.addWidget(self.panel_sub)
 
         # ---- content
         content = QGroupBox("Content for this screen (plays in this order, loops forever)")
@@ -165,15 +243,20 @@ class MainWindow(QMainWindow):
         self.content_list.setDragDropMode(QAbstractItemView.InternalMove)
         self.content_list.model().rowsMoved.connect(self._content_reordered)
         cl.addWidget(self.content_list)
+        self.content_list.setIconSize(QSize(18, 18))
+        self.content_list.setMinimumHeight(110)
         row = QHBoxLayout()
-        for text, slot in (("Add files…", self.add_content), ("Remove", self.remove_content),
-                           ("▲", lambda: self.move_content(-1)), ("▼", lambda: self.move_content(1))):
-            b = QPushButton(text)
-            b.clicked.connect(slot)
+        row.addWidget(icon_button("Add files…", "file-plus", self.add_content, "Add videos or images",
+                                  color=icons.ACCENT))
+        row.addWidget(icon_button("Remove", "trash", self.remove_content, "Remove the selected files from the list"))
+        row.addStretch(1)
+        for name, step, tip in (("up", -1, "Move up"), ("down", 1, "Move down")):
+            b = icon_button("", name, lambda _=False, st=step: self.move_content(st), tip)
+            b.setFixedWidth(40)
             row.addWidget(b)
         cl.addLayout(row)
         self.content_total = QLabel("")
-        self.content_total.setStyleSheet("color: gray")
+        self.content_total.setObjectName("muted")
         cl.addWidget(self.content_total)
         lay.addWidget(content, 3)
 
@@ -205,11 +288,10 @@ class MainWindow(QMainWindow):
 
         # ---- actions
         act = QHBoxLayout()
-        self.push_btn = QPushButton("Push to this screen")
-        self.push_btn.setStyleSheet("font-weight: 600; padding: 6px 14px")
-        self.push_btn.clicked.connect(self.push_current)
-        self.cancel_btn = QPushButton("Cancel")
-        self.cancel_btn.clicked.connect(self.cancel_current)
+        self.push_btn = icon_button("Push to this screen", "upload", self.push_current,
+                                    "Send this content and these settings to the screen", "primary", icons.WHITE)
+        self.cancel_btn = icon_button("Cancel", "x", self.cancel_current, "Stop the update; the screen keeps "
+                                      "its current content", "danger", icons.DANGER)
         act.addWidget(self.push_btn, 1)
         act.addWidget(self.cancel_btn)
         lay.addLayout(act)
@@ -217,36 +299,36 @@ class MainWindow(QMainWindow):
         self.panel_bar.setRange(0, 100)
         self.panel_bar.setValue(0)
         self.panel_bar.setFormat("%p%")
-        self.panel_bar.setMinimumHeight(22)
+        self.panel_bar.setMinimumHeight(20)
         lay.addWidget(self.panel_bar)
         self.panel_step = QLabel("")
         self.panel_step.setWordWrap(True)
-        self.panel_step.setStyleSheet("color: #555")
+        self.panel_step.setObjectName("muted")
         lay.addWidget(self.panel_step)
 
         # ---- seeing the screen
         see = QGroupBox("The screen")
         sl = QVBoxLayout(see)
         self.thumb = ClickableLabel(self.enlarge_screenshot)
-        self.thumb.setMinimumHeight(170)
+        self.thumb.setMinimumHeight(150)
+        self.thumb.setMaximumHeight(200)
         self.thumb.setAlignment(Qt.AlignCenter)
-        self.thumb.setStyleSheet("background: #111; color: #aaa")
+        self.thumb.setObjectName("thumb")
         self.thumb.setText("No screenshot yet")
         self.thumb.setToolTip("Click to enlarge.\n" + BLACK_NOTE)
         sl.addWidget(self.thumb)
         r2 = QHBoxLayout()
-        for text, slot, tip in (
-            ("Screenshot", self.take_screenshot, "Take a picture of the screen now"),
-            ("Live view", self.live_view, "Open the screen in a window you can click and type in (scrcpy)"),
-            ("Set up screen…", self.setup_current, "Install the player and make it the screen's app"),
-            ("Restore Xiaoda…", self.restore_current, "Turn the Xiaoda apps back on"),
-        ):
-            b = QPushButton(text)
-            b.setToolTip(tip)
-            b.clicked.connect(slot)
-            r2.addWidget(b)
+        r2.addWidget(icon_button("Screenshot", "camera", self.take_screenshot, "Take a picture of the screen now"))
+        r2.addWidget(icon_button("Live view", "monitor", self.live_view,
+                                 "Open the screen in a window you can click and type in (scrcpy)"))
         sl.addLayout(r2)
-        lay.addWidget(see, 2)
+        r3 = QHBoxLayout()
+        r3.addWidget(icon_button("Set up screen…", "wrench", self.setup_current,
+                                 "Install the player and make it the screen's app"))
+        r3.addWidget(icon_button("Restore Xiaoda…", "undo", self.restore_current, "Turn the Xiaoda apps back on",
+                                 "danger", icons.DANGER))
+        sl.addLayout(r3)
+        lay.addWidget(see, 0)
         self.panel_widgets = [content, ps, see, self.push_btn, self.cancel_btn]
         return panel
 
@@ -301,6 +383,32 @@ class MainWindow(QMainWindow):
         pool.start(job)
         return job
 
+    def _table_bar(self, row: int) -> Optional[QProgressBar]:
+        w = self.table.cellWidget(row, COL_PROGRESS)
+        return w.findChild(QProgressBar) if w is not None else None
+
+    def _style_bar(self, bar: QProgressBar, sid: str) -> None:
+        """Green when a job finished well, red when it failed, blue while it runs."""
+        color = self.status_text.get(sid, ("", GREY))[1]
+        pct = self.progress.get(sid, 0)
+        state = "ok" if (color == GREEN and pct >= 100) else "error" if (color == RED and pct > 0) else ""
+        if bar.property("state") != state:
+            bar.setProperty("state", state)
+            bar.style().unpolish(bar)
+            bar.style().polish(bar)
+
+    def _update_summary(self) -> None:
+        total = len(self.store.screens)
+        texts = [self.status_text.get(s.id, ("", GREY))[0] for s in self.store.screens]
+        online = sum(t.startswith("● Online") for t in texts)
+        offline = sum(t.startswith("● Offline") for t in texts)
+        parts = [f"{total} screen{'s' if total != 1 else ''}"]
+        if online:
+            parts.append(f"<span style='color:#15803d'>● {online} online</span>")
+        if offline:
+            parts.append(f"<span style='color:#dc2626'>● {offline} offline</span>")
+        self.summary.setText("  ·  ".join(parts))
+
     def _busy(self, screen: Screen) -> bool:
         return screen.id in self.jobs
 
@@ -309,6 +417,12 @@ class MainWindow(QMainWindow):
         cur = self.current_screen()
         if cur and cur.id == screen_id:
             self.panel_step.setText(text)
+            self._style_bar(self.panel_bar, screen_id)
+        r0 = self._row_of(screen_id)
+        bar = self._table_bar(r0) if r0 >= 0 else None
+        if bar is not None:
+            self._style_bar(bar, screen_id)
+        self._update_summary()
         r = self._row_of(screen_id)
         if r >= 0:
             it = self.table.item(r, COL_STATUS)
@@ -331,6 +445,9 @@ class MainWindow(QMainWindow):
             self.table.setItem(r, COL_CHECK, chk)
             name = QTableWidgetItem(s.name)
             name.setData(Qt.UserRole, s.id)
+            f = name.font()
+            f.setBold(True)
+            name.setFont(f)
             self.table.setItem(r, COL_NAME, name)
             self.table.setItem(r, COL_ADDR, QTableWidgetItem(s.address))
             text, color = self.status_text.get(s.id, ("not checked yet", GREY))
@@ -344,8 +461,15 @@ class MainWindow(QMainWindow):
             bar.setRange(0, 100)
             bar.setValue(self.progress.get(s.id, 0))
             bar.setTextVisible(True)
-            self.table.setCellWidget(r, COL_PROGRESS, bar)
+            holder = QWidget()
+            hl = QVBoxLayout(holder)
+            hl.setContentsMargins(6, 9, 6, 9)
+            hl.addWidget(bar)
+            self.table.setCellWidget(r, COL_PROGRESS, holder)
+            self._style_bar(bar, s.id)
         self.table.blockSignals(False)
+        self.table_stack.setCurrentIndex(0 if self.store.screens else 1)
+        self._update_summary()
         if sel:
             r = self._row_of(sel.id)
             if r >= 0:
@@ -430,11 +554,13 @@ class MainWindow(QMainWindow):
             w.setEnabled(s is not None)
         if not s:
             self.panel_title.setText("Select a screen")
+            self.panel_sub.setText("Pick a screen on the left to see and change its content.")
             self.content_list.clear()
             self.log_view.clear()
             self._loading_panel = False
             return
-        self.panel_title.setText(f"{s.name}   ·   {s.address}")
+        self.panel_title.setText(s.name)
+        self.panel_sub.setText(s.address)
         self._fill_content_list(s)
         self.rotation.setCurrentIndex(max(0, self.rotation.findData(s.player_rotation)))
         self.image_seconds.setValue(s.image_seconds)
@@ -444,6 +570,7 @@ class MainWindow(QMainWindow):
         self.log_view.verticalScrollBar().setValue(self.log_view.verticalScrollBar().maximum())
         self._show_thumb(s)
         self.panel_bar.setValue(self.progress.get(s.id, 0))
+        self._style_bar(self.panel_bar, s.id)
         self.panel_step.setText(self.status_text.get(s.id, ("", GREY))[0])
         self._update_buttons()
         self._loading_panel = False
@@ -468,6 +595,8 @@ class MainWindow(QMainWindow):
             if warn:
                 label = "⚠ " + label
             it = QListWidgetItem(label)
+            it.setIcon(icon("video" if path.suffix.lower() in VIDEO_EXT else "image",
+                            icons.ACCENT if exists else icons.DANGER))
             it.setData(Qt.UserRole, p)
             it.setToolTip(p + ("\n⚠ " + "\n⚠ ".join(warn) if warn else ""))
             if not exists:
@@ -687,7 +816,7 @@ class MainWindow(QMainWindow):
             return
         pix = QPixmap()
         pix.loadFromData(data, "PNG")
-        self.thumb.setPixmap(pix.scaled(self.thumb.width(), max(170, self.thumb.height()), Qt.KeepAspectRatio,
+        self.thumb.setPixmap(pix.scaled(self.thumb.width(), self.thumb.height(), Qt.KeepAspectRatio,
                                         Qt.SmoothTransformation))
 
     def enlarge_screenshot(self) -> None:
@@ -769,11 +898,13 @@ class MainWindow(QMainWindow):
         cur = self.current_screen()
         if cur and cur.id == sid:
             self.panel_bar.setValue(pct)
+            self._style_bar(self.panel_bar, sid)
         r = self._row_of(sid)
         if r >= 0:
-            bar = self.table.cellWidget(r, COL_PROGRESS)
-            if isinstance(bar, QProgressBar):
+            bar = self._table_bar(r)
+            if bar is not None:
                 bar.setValue(pct)
+                self._style_bar(bar, sid)
 
     @Slot(str, str)
     def _on_log(self, sid: str, line: str) -> None:

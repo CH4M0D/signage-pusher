@@ -104,12 +104,26 @@ def find_adb(configured: str = "") -> str:
     return find_tool("adb", configured, tool_search_dirs("platform-tools"))
 
 
+def winget_dirs(package_glob: str, sub_glob: str) -> list[Path]:
+    """Folders of a tool installed with winget (found even before PATH is refreshed)."""
+    import glob
+    import os
+    local = os.environ.get("LOCALAPPDATA", "")
+    if not local:
+        return []
+    root = Path(local) / "Microsoft" / "WinGet"
+    found = [Path(p) for p in sorted(glob.glob(str(root / "Packages" / package_glob / sub_glob)), reverse=True)]
+    return found + [root / "Links"]
+
+
 def find_ffprobe(configured: str = "") -> str:
-    return find_tool("ffprobe", configured, tool_search_dirs("ffmpeg") + [app_dir() / "ffmpeg" / "bin"])
+    return find_tool("ffprobe", configured, tool_search_dirs("ffmpeg") + [app_dir() / "ffmpeg" / "bin"]
+                     + winget_dirs("Gyan.FFmpeg*", "ffmpeg-*/bin"))
 
 
 def find_scrcpy(configured: str = "") -> str:
-    return find_tool("scrcpy", configured, tool_search_dirs("scrcpy"))
+    return find_tool("scrcpy", configured, tool_search_dirs("scrcpy")
+                     + winget_dirs("Genymobile.scrcpy*", "scrcpy-win64-*"))
 
 
 ProgressFn = Callable[[int], None]
