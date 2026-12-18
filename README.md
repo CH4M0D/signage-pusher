@@ -8,6 +8,7 @@
   <img alt="PySide6" src="https://img.shields.io/badge/UI-PySide6%20(Qt%206)-41CD52?logo=qt&logoColor=white">
   <img alt="Android" src="https://img.shields.io/badge/Player-Android%205%2B-3DDC84?logo=android&logoColor=white">
   <img alt="Tests" src="https://img.shields.io/badge/tests-pytest-0A9EDC?logo=pytest&logoColor=white">
+  <a href="https://github.com/CH4M0D/signage-pusher/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/CH4M0D/signage-pusher?label=download&color=2563eb"></a>
 </p>
 
 <p align="center">
@@ -121,7 +122,11 @@ Results are shown per screen:
 
 ### Option A: Windows installer (recommended)
 
-Run **`SignagePusher-Setup-<version>.exe`**. It installs everything the app needs:
+**[⬇ Download the latest installer](https://github.com/CH4M0D/signage-pusher/releases/latest)** (`SignagePusher-Setup-<version>.exe`) and run it.
+
+The installer is not code-signed, so Windows may show *"Windows protected your PC"*. Click **More info → Run anyway**.
+
+It installs everything the app needs:
 
 | Included | Used for |
 |---|---|
