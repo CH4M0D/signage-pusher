@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="320" viewBox="0 0 1280 320">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0f172a"/>
+      <stop offset="1" stop-color="#1e3a5f"/>
+    </linearGradient>
+    <linearGradient id="screen" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff7a18"/>
+      <stop offset="1" stop-color="#af002d"/>
+    </linearGradient>
+    <linearGradient id="screen2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#22d3ee"/>
+      <stop offset="1" stop-color="#2563eb"/>
+    </linearGradient>
+    <linearGradient id="screen3" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#a3e635"/>
+      <stop offset="1" stop-color="#059669"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="320" fill="url(#bg)"/>
+  <g opacity="0.07" stroke="#ffffff">
+    <path d="M0 80 H1280 M0 160 H1280 M0 240 H1280 M160 0 V320 M320 0 V320 M480 0 V320 M640 0 V320 M800 0 V320 M960 0 V320 M1120 0 V320"/>
+  </g>
+
+  <text x="72" y="140" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="64" font-weight="700" fill="#ffffff">Signage Pusher</text>
+  <text x="74" y="188" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="24" fill="#cbd5e1">Push videos and images to Android signage screens over ADB.</text>
+  <text x="74" y="222" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="24" fill="#cbd5e1">Verified uploads · looping player · live view · no cloud needed.</text>
+
+  <!-- laptop -->
+  <g transform="translate(800,110)">
+    <rect x="0" y="0" width="150" height="96" rx="6" fill="#334155" stroke="#94a3b8" stroke-width="3"/>
+    <rect x="12" y="12" width="126" height="72" rx="2" fill="#0b1220"/>
+    <rect x="22" y="24" width="60" height="6" rx="3" fill="#38bdf8"/>
+    <rect x="22" y="38" width="100" height="5" rx="2" fill="#475569"/>
+    <rect x="22" y="50" width="86" height="5" rx="2" fill="#475569"/>
+    <rect x="22" y="64" width="70" height="8" rx="4" fill="#22c55e"/>
+    <path d="M-14 104 H164 L152 96 H-2 Z" fill="#94a3b8"/>
+  </g>
+
+  <!-- links -->
+  <g stroke="#38bdf8" stroke-width="3" stroke-dasharray="6 7" fill="none" opacity="0.9">
+    <path d="M955 140 C1010 140 1010 70 1060 70"/>
+    <path d="M955 158 C1010 158 1010 160 1060 160"/>
+    <path d="M955 176 C1010 176 1010 250 1060 250"/>
+  </g>
+
+  <!-- screens -->
+  <g>
+    <rect x="1060" y="40" width="120" height="62" rx="5" fill="#1f2937" stroke="#e2e8f0" stroke-width="3"/>
+    <rect x="1066" y="46" width="108" height="50" rx="2" fill="url(#screen)"/>
+    <rect x="1060" y="130" width="120" height="62" rx="5" fill="#1f2937" stroke="#e2e8f0" stroke-width="3"/>
+    <rect x="1066" y="136" width="108" height="50" rx="2" fill="url(#screen2)"/>
+    <rect x="1060" y="220" width="120" height="62" rx="5" fill="#1f2937" stroke="#e2e8f0" stroke-width="3"/>
+    <rect x="1066" y="226" width="108" height="50" rx="2" fill="url(#screen3)"/>
+    <path d="M1112 61 L1112 81 L1130 71 Z" fill="#ffffff" opacity="0.9"/>
+    <path d="M1112 151 L1112 171 L1130 161 Z" fill="#ffffff" opacity="0.9"/>
+    <path d="M1112 241 L1112 261 L1130 251 Z" fill="#ffffff" opacity="0.9"/>
+  </g>
+</svg>

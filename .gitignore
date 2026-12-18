@@ -1,0 +1,24 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Build output
+dist/
+build_pyinstaller/
+player/build/
+player/src/com/signage/player/BuildInfo.java
+
+# Player signing key: private, never commit
+player/signing/
+*.keystore
+*.jks
+keystore-password.txt
+
+# Local notes and machine-specific files
+PLAN.md
+*.log
+.vscode/
+.idea/
+Thumbs.db
